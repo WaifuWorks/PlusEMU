@@ -126,17 +126,10 @@ public class GameClientManager : IGameClientManager
 
     public void StaffAlert(IServerPacket message, int exclude = 0)
     {
-        foreach (var client in GetClients.ToList()) {
-            if (client == null || client.GetHabbo() == null) {
-                continue;
-            }
+        var recipients = GetClients.Where(client => client != null && client.GetHabbo() != null &&
+            client.GetHabbo().Access.Can(PermissionKeys.StaffReceiveAlerts) && client.GetHabbo().Id != exclude);
 
-            if (!client.GetHabbo().Access.Can(PermissionKeys.StaffReceiveAlerts) || client.GetHabbo().Id == exclude) {
-                continue;
-            }
-
-            client.Send(message);
-        }
+        GameClient.SendBroadcast(message, recipients);
     }
 
     public void ModAlert(string message)
@@ -179,31 +172,19 @@ public class GameClientManager : IGameClientManager
             }
         }
 
-        foreach (var client in GetClients.ToList()) {
-            if (client == null || client.GetHabbo() == null) {
-                continue;
-            }
+        var recipients = GetClients.Where(client => client != null && client.GetHabbo() != null &&
+            client.GetHabbo().Access.Can(PermissionKeys.ModerationTool) && !client.GetHabbo().Access.Can(PermissionKeys.StaffIgnoreAdvertisementReports));
 
-            if (client.GetHabbo().Access.Can(PermissionKeys.ModerationTool) && !client.GetHabbo().Access.Can(PermissionKeys.StaffIgnoreAdvertisementReports)) {
-                client.Send(new MOTDNotificationComposer(builder.ToString()));
-            }
-        }
+        GameClient.SendBroadcast(new MOTDNotificationComposer(builder.ToString()), recipients);
     }
 
 
     public void SendPacket(IServerPacket packet, PermissionDefinition? permission = null)
     {
-        foreach (var client in _clients.Values.ToList()) {
-            if (client == null || client.GetHabbo() == null) {
-                continue;
-            }
+        var recipients = _clients.Values.Where(client => client != null && client.GetHabbo() != null &&
+            (permission == null || client.GetHabbo().Access.Can(permission.Key)));
 
-            if (permission != null && !client.GetHabbo().Access.Can(permission.Key)) {
-                continue;
-            }
-
-            client.Send(packet);
-        }
+        GameClient.SendBroadcast(packet, recipients);
     }
 
     public void LogClonesOut(int userId)

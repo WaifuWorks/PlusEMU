@@ -1087,7 +1087,7 @@ public class Room
                 return;
             }
 
-            GameClient.SendBroadcast(packets, _roomUserManager.GetRoomUsers().Select(user => user?.GetClient()).OfType<GameClient>().ToList());
+            GameClient.SendBroadcast(packets, _roomUserManager.GetRoomUsers().Select(user => user?.GetClient()).OfType<GameClient>());
         }
         catch (Exception e) {
             ExceptionLogger.LogException(e);
