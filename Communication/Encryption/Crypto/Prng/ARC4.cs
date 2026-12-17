@@ -64,8 +64,18 @@ public class Arc4
 
     public void Transform(Span<byte> source)
     {
+        var bytes = _bytes;
+        var i = _i;
+        var j = _j;
+
         for (var k = 0; k < source.Length; k++) {
-            source[k] ^= Next();
+            i = (i + 1) & (Poolsize - 1);
+            j = (j + bytes[i]) & (Poolsize - 1);
+            (bytes[i], bytes[j]) = (bytes[j], bytes[i]);
+            source[k] ^= bytes[(bytes[i] + bytes[j]) & (Poolsize - 1)];
         }
+
+        _i = i;
+        _j = j;
     }
 }

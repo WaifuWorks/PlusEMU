@@ -75,7 +75,8 @@ public sealed class WordFilterManager : IWordFilterManager, IStartable
         var words = message.Split(' ');
 
         for (var i = 0; i < words.Length; i++) {
-            if (words[i].ToLower() == filter.Word) {
+            // ToLower keeps the length, so a word of another length never matches.
+            if (words[i].Length == filter.Word.Length && words[i].ToLower() == filter.Word) {
                 words[i] = filter.Replacement;
             }
         }

@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Text.RegularExpressions;
 
 namespace Plus.Utilities;
 
@@ -7,8 +6,8 @@ internal static class StringCharFilter
 {
     private static readonly SearchValues<char> AllowedName = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-.");
     private static readonly SearchValues<char> AllowedAlphaNum = SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
-    private static readonly Regex _scapesRegex = new(@"[\u0001-\u0008\u000B-\u000C\u000E-\u001F\u007F-\u009F]");
-    private static readonly Regex _breakLinesRegex = new(@"[\r\n]");
+    private static readonly SearchValues<char> Stripped = SearchValues.Create(EscapedChars(withBreaks: false));
+    private static readonly SearchValues<char> StrippedOrBreak = SearchValues.Create(EscapedChars(withBreaks: true));
 
     public static bool IsValid(string input)
     {
@@ -39,10 +38,49 @@ internal static class StringCharFilter
             return string.Empty;
         }
 
-        if (!allowBreaks) {
-            str = _breakLinesRegex.Replace(str, " ");
+        var source = str.AsSpan();
+        var first = source.IndexOfAny(allowBreaks ? Stripped : StrippedOrBreak);
+
+        if (first < 0) {
+            return str;
         }
 
-        return _scapesRegex.Replace(str, string.Empty);
+        char[]? rented = null;
+        Span<char> buffer = source.Length <= 256 ? stackalloc char[256] : rented = ArrayPool<char>.Shared.Rent(source.Length);
+        source[..first].CopyTo(buffer);
+        var written = first;
+
+        foreach (var c in source[first..]) {
+            if (!allowBreaks && c is '\r' or '\n') {
+                buffer[written++] = ' ';
+            }
+            else if (!IsStripped(c)) {
+                buffer[written++] = c;
+            }
+        }
+
+        var result = new string(buffer[..written]);
+
+        if (rented != null) {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+
+        return result;
+    }
+
+    // NUL, tab and line breaks are kept; other C0 and all C1 control characters are dropped.
+    private static bool IsStripped(char c) => c is >= '\u0001' and <= '\u0008' or '\u000B' or '\u000C' or >= '\u000E' and <= '\u001F' or >= '\u007F' and <= '\u009F';
+
+    private static string EscapedChars(bool withBreaks)
+    {
+        var chars = new List<char>();
+
+        for (var c = '\u0001'; c <= '\u009F'; c++) {
+            if (IsStripped(c) || withBreaks && c is '\r' or '\n') {
+                chars.Add(c);
+            }
+        }
+
+        return new string(chars.ToArray());
     }
 }
