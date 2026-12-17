@@ -64,7 +64,7 @@ public class StringCharFilterParityTests
     private static readonly Regex Escapes = new(@"[\u0001-\u0008\u000B-\u000C\u000E-\u001F\u007F-\u009F]");
     private static readonly Regex BreakLines = new(@"[\r\n]");
 
-    // The filter as it was before it stopped using regular expressions.
+    // The regular expressions that Escape must match.
     private static string Legacy(string str, bool allowBreaks)
     {
         if (string.IsNullOrWhiteSpace(str)) {

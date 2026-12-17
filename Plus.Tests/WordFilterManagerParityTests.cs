@@ -122,7 +122,7 @@ public sealed class WordFilterManagerParityTests
         return manager;
     }
 
-    // The filter as it was before it lowered the message once per change.
+    // A reference that lowercases the message for every filter; CheckMessage must give the same result.
     private static string LegacyCheckMessage(IEnumerable<WordFilter> filters, string message)
     {
         foreach (var filter in filters.ToList()) {

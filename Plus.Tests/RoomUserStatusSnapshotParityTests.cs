@@ -42,7 +42,7 @@ public class RoomUserStatusSnapshotParityTests
         Assert.Equal("/gst sml//", RoomUserStatusSnapshot.Capture(user, "sml").Status);
     }
 
-    // The capture as it was before idle users took a shortcut.
+    // Builds the full status text for every user; Capture must give the same result.
     private static RoomUserStatusSnapshot Legacy(RoomUser user, string? gesture)
     {
         var statusText = new StringBuilder("/");

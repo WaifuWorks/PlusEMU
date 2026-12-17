@@ -144,7 +144,7 @@ public sealed class FlashOutgoingPacketParityTests
     // The first six bytes are reserved for the header, which the client writes over them after composing.
     private static byte[] Body(RecyclableMemoryStream stream) => stream.ToArray()[6..];
 
-    // The encoder as it was before it wrote without temporary buffers.
+    // A plain reference encoder; FlashOutgoingPacket must write the same bytes.
     private sealed class LegacyFlashOutgoingPacket : IOutgoingPacket
     {
         private readonly RecyclableMemoryStream _stream;
