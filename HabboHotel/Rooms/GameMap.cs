@@ -359,8 +359,8 @@ public class Gamemap
 
         user.Movement.RegisteredMapCoordinate = coord;
 
-        if (_userMap.ContainsKey(coord)) {
-            _userMap[coord].Add(user);
+        if (_userMap.TryGetValue(coord, out var registered)) {
+            registered.Add(user);
         }
         else {
             var users = new List<RoomUser>
@@ -396,16 +396,11 @@ public class Gamemap
         }
     }
 
-    public bool MapGotUser(Point coord) => GetRoomUsers(coord).Count > 0;
+    public bool MapGotUser(Point coord) => _userMap.TryGetValue(coord, out var users) && users.Count > 0;
 
-    public List<RoomUser> GetRoomUsers(Point coord)
-    {
-        if (_userMap.ContainsKey(coord)) {
-            return _userMap[coord];
-        }
+    public List<RoomUser> GetRoomUsers(Point coord) => _userMap.TryGetValue(coord, out var users) ? users : new();
 
-        return new();
-    }
+    internal RoomUser? FirstUserAt(Point coord) => _userMap.TryGetValue(coord, out var users) && users.Count > 0 ? users[0] : null;
 
     public bool TryGetRandomWalkableSquare(out Point square) => TryGetRandomWalkableSquare(false, out square);
 
@@ -886,9 +881,7 @@ public class Gamemap
 
     public void AddCoordinatedItem(Item item, Point coord)
     {
-        var items = new List<uint>(); //mCoordinatedItems[CoordForItem];
-
-        if (!_coordinatedItems.TryGetValue(coord, out items)) {
+        if (!_coordinatedItems.TryGetValue(coord, out var items)) {
             items = new();
 
             if (!items.Contains(item.Id)) {
@@ -907,20 +900,7 @@ public class Gamemap
         }
     }
 
-    public List<Item> GetCoordinatedItems(Point coord)
-    {
-        var point = new Point(coord.X, coord.Y);
-        var items = new List<Item>();
-
-        if (_coordinatedItems.ContainsKey(point)) {
-            var ids = _coordinatedItems[point];
-            items = GetItemsFromIds(ids);
-
-            return items;
-        }
-
-        return new();
-    }
+    public List<Item> GetCoordinatedItems(Point coord) => _coordinatedItems.TryGetValue(coord, out var ids) ? GetItemsFromIds(ids) : new();
 
     public bool RemoveCoordinatedItem(Item item, Point coord)
     {
@@ -1420,7 +1400,7 @@ public class Gamemap
             var deductable = 0.0;
 
             if (itemsOnSquare != null && itemsOnSquare.Count > 0) {
-                foreach (var item in itemsOnSquare.ToList()) {
+                foreach (var item in itemsOnSquare) {
                     if (item == null || IgnoreStacktool(item)) {
                         continue;
                     }
@@ -1554,8 +1534,8 @@ public class Gamemap
         var itemsToReturn = new List<Item>();
         var coord = new Point(pX, pY);
 
-        if (_coordinatedItems.ContainsKey(coord)) {
-            var itemsFromSquare = GetItemsFromIds(_coordinatedItems[coord]);
+        if (_coordinatedItems.TryGetValue(coord, out var ids)) {
+            var itemsFromSquare = GetItemsFromIds(ids);
 
             foreach (var item in itemsFromSquare) {
                 if (item.GetZ > minZ) {
@@ -1575,8 +1555,8 @@ public class Gamemap
         //List<RoomItem> itemsFromSquare = new List<RoomItem>();
         var itemsToReturn = new List<Item>();
 
-        if (_coordinatedItems.ContainsKey(coord)) {
-            var itemsFromSquare = GetItemsFromIds(_coordinatedItems[coord]);
+        if (_coordinatedItems.TryGetValue(coord, out var ids)) {
+            var itemsFromSquare = GetItemsFromIds(ids);
 
             foreach (var item in itemsFromSquare) {
                 if (item.Coordinate.X == coord.X && item.Coordinate.Y == coord.Y) {
@@ -1588,20 +1568,7 @@ public class Gamemap
         return itemsToReturn;
     }
 
-    public List<Item> GetAllRoomItemForSquare(int x, int y)
-    {
-        var coord = new Point(x, y);
-        var items = new List<Item>();
-
-        if (_coordinatedItems.TryGetValue(coord, out var ids)) {
-            items = GetItemsFromIds(ids);
-        }
-        else {
-            items = new();
-        }
-
-        return items;
-    }
+    public List<Item> GetAllRoomItemForSquare(int x, int y) => _coordinatedItems.TryGetValue(new(x, y), out var ids) ? GetItemsFromIds(ids) : new();
 
     public bool SquareHasUsers(int x, int y) => MapGotUser(new(x, y));
 

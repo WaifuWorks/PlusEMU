@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.IO;
 using Plus.HabboHotel.GameClients;
@@ -9,6 +8,8 @@ namespace Plus.Communication.Flash;
 
 public class FlashOutgoingPacket : IOutgoingPacket
 {
+    private const int StackStringBytes = 512;
+
     private readonly RecyclableMemoryStream _stream;
     public int MessageId { get; set; }
 
@@ -23,43 +24,23 @@ public class FlashOutgoingPacket : IOutgoingPacket
 
     public void WriteShort(short value)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(sizeof(short));
-        var span = buffer.AsSpan();
-
-        if (BitConverter.IsLittleEndian) {
-            value = BinaryPrimitives.ReverseEndianness(value);
-        }
-
-        MemoryMarshal.Write(span, in value);
-        _stream.Write(span.Slice(0, sizeof(short)));
-        ArrayPool<byte>.Shared.Return(buffer);
+        Span<byte> bytes = stackalloc byte[sizeof(short)];
+        BinaryPrimitives.WriteInt16BigEndian(bytes, value);
+        _stream.Write(bytes);
     }
 
     public void WriteInt(int value)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(sizeof(int));
-        var span = buffer.AsSpan();
-
-        if (BitConverter.IsLittleEndian) {
-            value = BinaryPrimitives.ReverseEndianness(value);
-        }
-
-        MemoryMarshal.Write(span, in value);
-        _stream.Write(span.Slice(0, sizeof(int)));
-        ArrayPool<byte>.Shared.Return(buffer);
+        Span<byte> bytes = stackalloc byte[sizeof(int)];
+        BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+        _stream.Write(bytes);
     }
+
     public void WriteUInt(uint value)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(sizeof(uint));
-        var span = buffer.AsSpan();
-
-        if (BitConverter.IsLittleEndian) {
-            value = BinaryPrimitives.ReverseEndianness(value);
-        }
-
-        MemoryMarshal.Write(span, in value);
-        _stream.Write(span.Slice(0, sizeof(uint)));
-        ArrayPool<byte>.Shared.Return(buffer);
+        Span<byte> bytes = stackalloc byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+        _stream.Write(bytes);
     }
 
     public void WriteInteger(int value) => WriteInt(value);
@@ -70,13 +51,32 @@ public class FlashOutgoingPacket : IOutgoingPacket
 
     public void WriteString(string value)
     {
-        var buffer = !string.IsNullOrEmpty(value) ? Encoding.UTF8.GetBytes(value) : Array.Empty<byte>();
+        if (string.IsNullOrEmpty(value)) {
+            WriteShort(0);
 
-        if (buffer.Length <= ushort.MaxValue) {
-            WriteShort((short)buffer.Length);
+            return;
+        }
 
-            if (buffer.Length > 0) {
-                _stream.Write(buffer, 0, buffer.Length);
+        // A string over 65535 UTF-8 bytes does not fit its length prefix and is left out. Every UTF-16 unit encodes to at least one byte.
+        if (value.Length > ushort.MaxValue) {
+            return;
+        }
+
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(value.Length);
+        byte[]? rented = null;
+        var buffer = maxBytes <= StackStringBytes ? stackalloc byte[StackStringBytes] : rented = ArrayPool<byte>.Shared.Rent(maxBytes);
+
+        try {
+            var length = Encoding.UTF8.GetBytes(value, buffer);
+
+            if (length <= ushort.MaxValue) {
+                WriteShort((short)length);
+                _stream.Write(buffer[..length]);
+            }
+        }
+        finally {
+            if (rented != null) {
+                ArrayPool<byte>.Shared.Return(rented);
             }
         }
     }
@@ -85,17 +85,8 @@ public class FlashOutgoingPacket : IOutgoingPacket
 
     public void WriteDouble(double value)
     {
-        var buffer = ArrayPool<byte>.Shared.Rent(sizeof(double));
-        var span = buffer.AsSpan();
-
-        if (BitConverter.IsLittleEndian) {
-            var dSpan = new Span<byte>(BitConverter.GetBytes(value));
-            dSpan.Reverse();
-            value = BitConverter.ToDouble(dSpan);
-        }
-
-        MemoryMarshal.Write(span, in value);
-        _stream.Write(span.Slice(0, sizeof(double)));
-        ArrayPool<byte>.Shared.Return(buffer);
+        Span<byte> bytes = stackalloc byte[sizeof(double)];
+        BinaryPrimitives.WriteDoubleBigEndian(bytes, value);
+        _stream.Write(bytes);
     }
 }

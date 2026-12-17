@@ -196,7 +196,7 @@ public partial class RoomUserManager
         }
     }
 
-    public RoomUser? GetUserForSquare(int x, int y) => _room.GetGameMap().GetRoomUsers(new(x, y)).FirstOrDefault();
+    public RoomUser? GetUserForSquare(int x, int y) => _room.GetGameMap().FirstUserAt(new(x, y));
 
     public bool AddAvatarToRoom(GameClient session)
     {
@@ -700,10 +700,10 @@ public partial class RoomUserManager
 
     public RoomUser? GetRoomUserByHabbo(int id)
     {
-        var user = GetUserList().FirstOrDefault(x => !x.IsBot && x.HabboId == id);
-
-        if (user != null) {
-            return user;
+        foreach (var (_, user) in _users) {
+            if (!user.IsBot && user.HabboId == id) {
+                return user;
+            }
         }
 
         return null;
@@ -722,11 +722,23 @@ public partial class RoomUserManager
         return users;
     }
 
+    /// <summary>Whether <see cref="GetRoomUsers"/> would return anyone.</summary>
+    internal bool HasRoomUsers()
+    {
+        foreach (var entry in _users) {
+            if (!entry.Value.IsBot && entry.Value.Temporary == null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public List<RoomUser> GetRoomUsersWithPermission(string permission)
     {
         var returnList = new List<RoomUser>();
 
-        foreach (var user in GetUserList().ToList()) {
+        foreach (var (_, user) in _users) {
             if (user == null) {
                 continue;
             }
@@ -741,11 +753,10 @@ public partial class RoomUserManager
 
     public RoomUser? GetRoomUserByHabbo(string pName)
     {
-        var user = GetUserList().FirstOrDefault(x =>
-            x.GetClient()?.GetHabbo()?.Username.Equals(pName, StringComparison.OrdinalIgnoreCase) == true);
-
-        if (user != null) {
-            return user;
+        foreach (var (_, user) in _users) {
+            if (user.GetClient()?.GetHabbo()?.Username.Equals(pName, StringComparison.OrdinalIgnoreCase) == true) {
+                return user;
+            }
         }
 
         return null;
@@ -811,17 +822,11 @@ public partial class RoomUserManager
 
     public void SerializeStatusUpdates()
     {
-        var users = new List<RoomUser>();
-        var roomUsers = GetUserList();
-
-        if (roomUsers == null) {
-            return;
-        }
-
+        List<RoomUser>? users = null;
         var hasViewer = false;
         var now = _clock.GetUtcNow();
 
-        foreach (var user in roomUsers) {
+        foreach (var (_, user) in _users) {
             if (user == null) {
                 continue;
             }
@@ -853,10 +858,10 @@ public partial class RoomUserManager
 
             user.UpdateNeeded = false;
             user.SignStatusSent = user.HasStatus("sign");
-            users.Add(user);
+            (users ??= []).Add(user);
         }
 
-        if (users.Count > 0 && hasViewer) {
+        if (users != null && hasViewer) {
             _room.SendPacket(new UserUpdateComposer(RoomUserStatusSnapshot.Capture(users)));
         }
     }
@@ -973,7 +978,7 @@ public partial class RoomUserManager
 
     private void ExpireForwardArrivalEffects()
     {
-        foreach (var user in GetUserList()) {
+        foreach (var (_, user) in _users) {
             if (user?.ForwardArrivalEffect is not { } arrival) {
                 continue;
             }

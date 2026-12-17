@@ -98,6 +98,13 @@ public abstract class GameClient
 
     // True only when the supplied args have a pending operation that will raise Completed; unset until a transport attaches.
     internal Func<SocketAsyncEventArgs, bool>? SendCallback { get; set; }
+
+    /// <summary>
+    /// Set by a transport that copies what it sends into its own queue. Packets then go here instead of to
+    /// <see cref="SendCallback"/>, without a <see cref="SocketAsyncEventArgs"/> for each send.
+    /// </summary>
+    internal Action<ReadOnlyMemory<byte>>? SendCopyCallback { get; set; }
+
     internal Action? DisconnectRequested { get; set; }
 
     public Guid Id { get; set; }
@@ -337,8 +344,7 @@ public abstract class GameClient
                 Rc4Client!.Transform(received);
             }
 
-            await using var stream = PlusMemoryStream.GetStream(received);
-            var memory = stream.GetBuffer().AsMemory().Slice(0, (int)stream.Length);
+            var memory = received.AsMemory();
 
             if (_incompleteStream != null) {
                 _incompleteStream.Position = _incompleteStream.Length;
@@ -495,7 +501,7 @@ public abstract class GameClient
                 continue;
             }
 
-            client.SendEncoded(buffers.Count == 1 ? buffers[0].Buffer : buffers.SelectMany(entry => entry.Buffer).ToArray());
+            client.SendEncoded(buffers.Count == 1 ? buffers[0].Buffer : Concat(buffers));
 
             foreach (var entry in buffers) {
                 client.LogPacket(entry.Composer, entry.MessageId);
@@ -503,22 +509,65 @@ public abstract class GameClient
         }
     }
 
-    private byte[]? EncodePacket(IServerPacket composer, uint outgoingMessageId)
+    private static byte[] Concat(List<(IServerPacket Composer, uint MessageId, byte[] Buffer)> buffers)
     {
-        using var stream = PlusMemoryStream.GetStream();
-        var packet = _packetFactory.CreateOutgoingPacket(stream);
-        packet.MessageId = checked((int)composer.MessageId);
-        composer.Compose(packet);
+        var length = 0;
 
-        if (!_server.ModifyOutgoingPacket(this, packet)) {
-            return null;
+        foreach (var entry in buffers) {
+            length += entry.Buffer.Length;
         }
 
-        var memory = stream.GetBuffer().AsMemory(0, (int)stream.Length);
-        CreateHeader(memory, outgoingMessageId);
+        var joined = new byte[length];
+        var offset = 0;
 
-        // Socket.SendAsync can outlive this stream; never hand its pooled buffer to a send.
-        return memory.ToArray();
+        foreach (var entry in buffers) {
+            entry.Buffer.CopyTo(joined, offset);
+            offset += entry.Buffer.Length;
+        }
+
+        return joined;
+    }
+
+    // Each thread keeps one stream to encode into. An encode that starts while another runs on the same thread takes a new one.
+    [ThreadStatic]
+    private static RecyclableMemoryStream? _encodeStream;
+
+    private byte[]? EncodePacket(IServerPacket composer, uint outgoingMessageId)
+    {
+        var stream = _encodeStream ?? PlusMemoryStream.GetStream();
+        _encodeStream = null;
+
+        try {
+            var packet = _packetFactory.CreateOutgoingPacket(stream);
+            packet.MessageId = checked((int)composer.MessageId);
+            composer.Compose(packet);
+
+            if (!_server.ModifyOutgoingPacket(this, packet)) {
+                return null;
+            }
+
+            var memory = stream.GetBuffer().AsMemory(0, (int)stream.Length);
+            CreateHeader(memory, outgoingMessageId);
+
+            // Socket.SendAsync can outlive this stream; never hand its pooled buffer to a send.
+            return memory.ToArray();
+        }
+        finally {
+            KeepEncodeStream(stream);
+        }
+    }
+
+    // A stream that grew past one pool block holds more memory than a thread should keep, so it goes back to the pool.
+    private static void KeepEncodeStream(RecyclableMemoryStream stream)
+    {
+        if (_encodeStream != null || stream.Capacity > PlusMemoryStream.Manager.BlockSize) {
+            stream.Dispose();
+
+            return;
+        }
+
+        stream.SetLength(0);
+        _encodeStream = stream;
     }
 
     public void ActivateLegacyCrypto(byte[] key)
@@ -548,27 +597,34 @@ public abstract class GameClient
 
     private void SendEncodedCore(byte[] buffer, Func<bool>? canSend)
     {
+        // Visit-scoped packets can expire during encoding or a prior recipient's synchronous send.
+        // Recheck at the transport boundary, without holding a room/network lock across the callback.
+        if (canSend != null && !canSend()) {
+            return;
+        }
+
+        if (SupportsLegacyCrypto && _outgoingRc4 != null) {
+            buffer = buffer.ToArray();
+            _outgoingRc4.Transform(buffer);
+        }
+
+        if (SendCopyCallback is { } copy) {
+            copy(buffer);
+
+            return;
+        }
+
+        // Without an attached transport nothing is sent.
+        if (SendCallback is not { } send) {
+            return;
+        }
+
         var args = new SocketAsyncEventArgs();
         args.SetBuffer(buffer.AsMemory());
         args.Completed += static (_, completed) => completed.Dispose();
 
         try {
-            // Visit-scoped packets can expire during encoding or a prior recipient's synchronous send.
-            // Recheck at the transport boundary, without holding a room/network lock across the callback.
-            if (canSend != null && !canSend()) {
-                args.Dispose();
-
-                return;
-            }
-
-            if (SupportsLegacyCrypto && _outgoingRc4 != null) {
-                buffer = buffer.ToArray();
-                _outgoingRc4.Transform(buffer);
-                args.SetBuffer(buffer.AsMemory());
-            }
-
-            // Without an attached transport nothing is pending, so the args are released like a completed send.
-            if (SendCallback is not { } send || !send(args)) {
+            if (!send(args)) {
                 args.Dispose();
             }
         }

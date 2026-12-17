@@ -614,7 +614,7 @@ public class RoomUser
             }
         }
         else {
-            foreach (var user in room.GetRoomUserManager().GetRoomUsers().ToList()) {
+            foreach (var user in room.GetRoomUserManager().GetRoomUsers()) {
                 if (user == null || user.GetClient() == null || user.GetClient().GetHabbo() == null || user.GetClient().GetHabbo().IgnoresComponent.IsIgnored(habbo.Id)) {
                     continue;
                 }
@@ -630,7 +630,7 @@ public class RoomUser
         }
 
         if (shout) {
-            foreach (var user in room.GetRoomUserManager().GetUserList().ToList()) {
+            foreach (var user in room.GetRoomUserManager().GetUserList()) {
                 if (!user.IsBot) {
                     continue;
                 }
@@ -640,7 +640,7 @@ public class RoomUser
             }
         }
         else {
-            foreach (var user in room.GetRoomUserManager().GetUserList().ToList()) {
+            foreach (var user in room.GetRoomUserManager().GetUserList()) {
                 if (!user.IsBot) {
                     continue;
                 }

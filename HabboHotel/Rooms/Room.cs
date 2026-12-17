@@ -538,7 +538,7 @@ public class Room
 
     private bool KeepRoomActive()
     {
-        if (GetRoomUserManager().GetRoomUsers().Count == 0) {
+        if (!GetRoomUserManager().HasRoomUsers()) {
             IdleTime++;
         }
         else if (IdleTime > 0) {
