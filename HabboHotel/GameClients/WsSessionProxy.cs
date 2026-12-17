@@ -48,11 +48,16 @@ public class WsSessionProxy : WsSession
                 return false;
             }
 
-            var buffer = args.MemoryBuffer.ToArray();
-            SendBinaryAsync(buffer, 0, buffer.Length);
+            SendBinaryAsync(args.MemoryBuffer.Span);
 
             // The WebSocket queue owns a copy; no SocketAsyncEventArgs operation is pending.
             return false;
+        };
+        _client.SendCopyCallback = buffer =>
+        {
+            if (Socket.Connected) {
+                SendBinaryAsync(buffer.Span);
+            }
         };
         _client.DisconnectRequested = () => Disconnect();
     }

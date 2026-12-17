@@ -12,8 +12,8 @@ public abstract class TcpGameServer<TGameServerOptions> : TcpServer, IGameServer
 {
     private readonly IGameClientFactory<TcpSessionProxy, TcpServer> _clientFactory;
     private readonly IPacketManager _packetManager;
-    private readonly IReadOnlyDictionary<uint, IIncomingPacketInjector[]> _incomingInjectors;
-    private readonly IReadOnlyDictionary<uint, IOutgoingPacketInjector[]> _outgoingInjectors;
+    private readonly Dictionary<uint, IIncomingPacketInjector[]> _incomingInjectors;
+    private readonly Dictionary<uint, IOutgoingPacketInjector[]> _outgoingInjectors;
     private readonly ILogger _logger;
 
     protected TcpGameServer(IOptions<TGameServerOptions> options,
@@ -39,7 +39,7 @@ public abstract class TcpGameServer<TGameServerOptions> : TcpServer, IGameServer
     {
         packet.MessageId = messageId;
 
-        if (!InvokeInjectors(_incomingInjectors, messageId, injector => injector.ModifyIncomingPacket(this, client, packet))) {
+        if (_incomingInjectors.TryGetValue(messageId, out var injectors) && !ModifyIncomingPacket(injectors, client, packet)) {
             return Task.CompletedTask;
         }
 
@@ -49,16 +49,19 @@ public abstract class TcpGameServer<TGameServerOptions> : TcpServer, IGameServer
     }
 
     public bool ModifyOutgoingPacket(GameClient client, IOutgoingPacket packet) =>
-        InvokeInjectors(_outgoingInjectors, (uint)packet.MessageId, injector => injector.ModifyOutgoingPacket(this, client, packet));
+        !_outgoingInjectors.TryGetValue((uint)packet.MessageId, out var injectors) || ModifyOutgoingPacket(injectors, client, packet);
 
     public bool HasOutgoingPacketInjectors(uint messageId) => _outgoingInjectors.ContainsKey(messageId);
 
-    private bool InvokeInjectors<T>(IReadOnlyDictionary<uint, T[]> injectors, uint messageId, Action<T> invoke)
-    {
-        if (!injectors.TryGetValue(messageId, out var matches)) {
-            return true;
-        }
+    // Kept apart from the public methods so a packet without injectors allocates no closure.
+    private bool ModifyIncomingPacket(IIncomingPacketInjector[] injectors, GameClient client, IIncomingPacket packet) =>
+        InvokeInjectors(injectors, packet.MessageId, injector => injector.ModifyIncomingPacket(this, client, packet));
 
+    private bool ModifyOutgoingPacket(IOutgoingPacketInjector[] injectors, GameClient client, IOutgoingPacket packet) =>
+        InvokeInjectors(injectors, (uint)packet.MessageId, injector => injector.ModifyOutgoingPacket(this, client, packet));
+
+    private bool InvokeInjectors<T>(T[] matches, uint messageId, Action<T> invoke)
+    {
         foreach (var injector in matches) {
             try {
                 invoke(injector);

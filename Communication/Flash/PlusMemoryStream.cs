@@ -6,6 +6,7 @@ public static class PlusMemoryStream
 {
     public static readonly RecyclableMemoryStreamManager Manager = new();
 
-    public static RecyclableMemoryStream GetStream() => (Manager.GetStream() as RecyclableMemoryStream)!;
-    public static RecyclableMemoryStream GetStream(ReadOnlySpan<byte> buffer) => (Manager.GetStream(buffer) as RecyclableMemoryStream)!;
+    // The id only labels diagnostic events. A random id per stream would cost a system call for every packet.
+    public static RecyclableMemoryStream GetStream() => (Manager.GetStream(Guid.Empty) as RecyclableMemoryStream)!;
+    public static RecyclableMemoryStream GetStream(ReadOnlySpan<byte> buffer) => (Manager.GetStream(Guid.Empty, null, buffer) as RecyclableMemoryStream)!;
 }

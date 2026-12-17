@@ -69,12 +69,57 @@ public sealed class MalformedPacketTests
         Assert.Empty(connection.PacketLog.Entries);
     }
 
+    [Fact]
+    public async Task HandlerThatReturnsAFailedTaskIsLoggedAndClosesTheConnection()
+    {
+        var connection = new Connection(new Faulted.ClientHelloEvent(), new Habbo { Id = 1, Username = "alice" });
+
+        await connection.ReceiveEmptyPacket();
+        await connection.PacketLog.FirstEntry.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(connection.Client.Closed.IsCancellationRequested);
+        var entry = Assert.Single(connection.PacketLog.Entries);
+        Assert.Equal(LogLevel.Error, entry.Level);
+        Assert.Contains("Server bug.", entry.Message);
+        Assert.Empty(connection.ClientLog.Entries);
+    }
+
+    [Fact]
+    public async Task HandlerThatFinishesAtOnceKeepsTheConnectionAndLogsNothing()
+    {
+        var connection = new Connection(new Finished.ClientHelloEvent(), null);
+
+        await connection.ReceiveEmptyPacket();
+
+        Assert.False(connection.Client.Closed.IsCancellationRequested);
+        Assert.Empty(connection.PacketLog.Entries);
+        Assert.Empty(connection.ClientLog.Entries);
+    }
+
     private static class Failing
     {
         [NoAuthenticationRequired]
         public sealed class ClientHelloEvent : IPacketEvent
         {
             public Task Parse(GameClient session, IIncomingPacket packet) => throw new InvalidOperationException("Server bug.");
+        }
+    }
+
+    private static class Faulted
+    {
+        [NoAuthenticationRequired]
+        public sealed class ClientHelloEvent : IPacketEvent
+        {
+            public Task Parse(GameClient session, IIncomingPacket packet) => Task.FromException(new InvalidOperationException("Server bug."));
+        }
+    }
+
+    private static class Finished
+    {
+        [NoAuthenticationRequired]
+        public sealed class ClientHelloEvent : IPacketEvent
+        {
+            public Task Parse(GameClient session, IIncomingPacket packet) => Task.CompletedTask;
         }
     }
 

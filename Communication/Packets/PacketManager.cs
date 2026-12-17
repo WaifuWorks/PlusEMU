@@ -109,6 +109,11 @@ public sealed class PacketManager : IPacketManager, IDisposable
             return;
         }
 
+        // A handler that already finished has nothing to time out or report.
+        if (task.IsCompletedSuccessfully) {
+            return;
+        }
+
         var timeout = pak switch
         {
             RenderRoomEvent or RenderRoomThumbnailEvent => TimeSpan.FromSeconds(30),

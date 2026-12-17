@@ -4,11 +4,42 @@ namespace Plus.Utilities;
 
 public static class TextHandling
 {
+    // Heights from 0 to 64 in quarter steps cover most avatars and floor furni, so their text is built once.
+    private const int QuartersPerUnit = 4;
+    private const double LargestCachedHeight = 64;
+    private static readonly string[] QuarterHeights = BuildQuarterHeights();
+
     /// <summary>
     /// A height or position as Habbo writes it: the shortest form, with ".0" on whole numbers. Room entry objects, user updates and walk statuses carry "0.0", "1.0", "10.0", "0.5", "0.65" and "1.73125".
     /// The client reads these strings with Number(), so this is about matching the wire, not about how the client draws.
     /// </summary>
     public static string GetString(double k)
+    {
+        // -0.0 is written as "-0.0", so it never comes from the table.
+        if (!double.IsNegative(k) && k <= LargestCachedHeight) {
+            var quarters = k * QuartersPerUnit;
+            var index = (int)quarters;
+
+            if (index == quarters) {
+                return QuarterHeights[index];
+            }
+        }
+
+        return Format(k);
+    }
+
+    private static string[] BuildQuarterHeights()
+    {
+        var heights = new string[(int)(LargestCachedHeight * QuartersPerUnit) + 1];
+
+        for (var i = 0; i < heights.Length; i++) {
+            heights[i] = Format(i / (double)QuartersPerUnit);
+        }
+
+        return heights;
+    }
+
+    private static string Format(double k)
     {
         var text = k.ToString(CultureInfo.InvariantCulture);
 
