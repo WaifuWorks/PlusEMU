@@ -445,7 +445,7 @@ public abstract class GameClient
     // Encoding belongs to this broadcast only: composers can reference mutable room state.
     internal static void SendBroadcast(IServerPacket composer, IEnumerable<GameClient> clients, Func<GameClient, bool>? canSend = null)
     {
-        var encodedPackets = new Dictionary<(Revision, IPacketFactory, Type, uint), byte[]>();
+        var encodedPackets = new EncodedPacketCache<(Revision, IPacketFactory, Type, uint)>();
 
         foreach (var client in clients) {
             // A client without a revision cannot receive packets; it is skipped rather than aborting everyone else's copy.
@@ -455,16 +455,16 @@ public abstract class GameClient
 
             var outgoingMessageId = revision.InternalIdToOutgoingIdMapping[composer.MessageId];
             var key = (revision, client._packetFactory, client.GetType(), outgoingMessageId);
-            byte[] buffer;
+            var shared = !client._server.HasOutgoingPacketInjectors(composer.MessageId);
 
-            if (client._server.HasOutgoingPacketInjectors(composer.MessageId) || !encodedPackets.TryGetValue(key, out buffer!)) {
-                buffer = client.EncodePacket(composer, outgoingMessageId)!;
+            if (!shared || !encodedPackets.TryGetValue(key, out var buffer)) {
+                buffer = client.EncodePacket(composer, outgoingMessageId);
 
                 if (buffer == null) {
                     continue;
                 }
 
-                if (!client._server.HasOutgoingPacketInjectors(composer.MessageId)) {
+                if (shared) {
                     encodedPackets.Add(key, buffer);
                 }
             }
@@ -478,23 +478,41 @@ public abstract class GameClient
     // split across sends when the transport is slow to complete the first write.
     internal static void SendBroadcast(IReadOnlyList<IServerPacket> composers, IEnumerable<GameClient> clients)
     {
+        // Composers in one batch can share a message id, so the cache key includes the composer's position.
+        var encodedPackets = new EncodedPacketCache<(int, Revision, IPacketFactory, Type, uint)>();
+        var buffers = new List<(IServerPacket Composer, uint MessageId, byte[] Buffer)>(composers.Count);
+
         foreach (var client in clients) {
             if (client.Revision is not { } revision) {
                 continue;
             }
 
-            var buffers = new List<(IServerPacket Composer, uint MessageId, byte[] Buffer)>(composers.Count);
+            buffers.Clear();
 
-            foreach (var composer in composers) {
+            for (var index = 0; index < composers.Count; index++) {
+                var composer = composers[index];
+
                 if (composer is Plus.Communication.Packets.Outgoing.IClientExtensionPacket && client.SkipsClientExtensions) {
                     continue;
                 }
 
                 var outgoingMessageId = revision.InternalIdToOutgoingIdMapping[composer.MessageId];
+                var key = (index, revision, client._packetFactory, client.GetType(), outgoingMessageId);
+                var shared = !client._server.HasOutgoingPacketInjectors(composer.MessageId);
 
-                if (client.EncodePacket(composer, outgoingMessageId) is { } buffer) {
-                    buffers.Add((composer, outgoingMessageId, buffer));
+                if (!shared || !encodedPackets.TryGetValue(key, out var buffer)) {
+                    buffer = client.EncodePacket(composer, outgoingMessageId);
+
+                    if (buffer == null) {
+                        continue;
+                    }
+
+                    if (shared) {
+                        encodedPackets.Add(key, buffer);
+                    }
                 }
+
+                buffers.Add((composer, outgoingMessageId, buffer));
             }
 
             if (buffers.Count == 0) {
@@ -526,6 +544,41 @@ public abstract class GameClient
         }
 
         return joined;
+    }
+
+    // Most broadcasts reach clients that share one encoding, so a dictionary is only made for a second key.
+    private struct EncodedPacketCache<TKey> where TKey : notnull
+    {
+        private bool _hasFirst;
+        private TKey _firstKey;
+        private byte[]? _firstBuffer;
+        private Dictionary<TKey, byte[]>? _others;
+
+        public readonly bool TryGetValue(TKey key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? buffer)
+        {
+            if (_hasFirst && EqualityComparer<TKey>.Default.Equals(_firstKey, key)) {
+                buffer = _firstBuffer!;
+
+                return true;
+            }
+
+            buffer = null;
+
+            return _others != null && _others.TryGetValue(key, out buffer);
+        }
+
+        public void Add(TKey key, byte[] buffer)
+        {
+            if (!_hasFirst) {
+                _hasFirst = true;
+                _firstKey = key;
+                _firstBuffer = buffer;
+
+                return;
+            }
+
+            (_others ??= new Dictionary<TKey, byte[]>()).Add(key, buffer);
+        }
     }
 
     // Each thread keeps one stream to encode into. An encode that starts while another runs on the same thread takes a new one.

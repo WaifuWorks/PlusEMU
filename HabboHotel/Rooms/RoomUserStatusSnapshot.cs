@@ -13,6 +13,10 @@ public sealed record RoomUserStatusSnapshot(int VirtualId, int X, int Y, string 
 
     internal static RoomUserStatusSnapshot Capture(RoomUser user, string? gesture = null)
     {
+        if (user.Statusses.Count == 0 && gesture == null) {
+            return new(user.VirtualId, user.X, user.Y, TextHandling.GetString(user.Z), user.RotHead, user.RotBody, "//");
+        }
+
         var statusText = new StringBuilder("/");
 
         foreach (var status in user.Statusses.ToList()) {

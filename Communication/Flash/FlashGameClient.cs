@@ -9,7 +9,7 @@ public class FlashGameClient : GameClient
 {
     protected override bool SupportsLegacyCrypto => true;
     private bool _hasReceivedData;
-    private static byte[] XmlPolicy = Encoding.UTF8.GetBytes("<?xml version=\"1.0\"?>\r\n" +
+    private static readonly byte[] XmlPolicy = Encoding.UTF8.GetBytes("<?xml version=\"1.0\"?>\r\n" +
                                                              "<!DOCTYPE cross-domain-policy SYSTEM \"/xml/dtds/cross-domain-policy.dtd\">\r\n" +
                                                              "<cross-domain-policy>\r\n" +
                                                              "<allow-access-from domain=\"*\" to-ports=\"1-31111\" />\r\n" +
