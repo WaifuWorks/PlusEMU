@@ -110,7 +110,8 @@ internal sealed class PluginHarness : IAsyncDisposable
         try {
             Directory.Delete(Root, recursive: true);
         }
-        catch (IOException) {
+        // Windows can keep an unloaded plugin DLL locked for a moment; a leftover temp folder is harmless.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) {
         }
     }
 }
