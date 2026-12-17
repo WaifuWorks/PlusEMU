@@ -33,13 +33,11 @@ public sealed class Database : IDatabase
     public bool IsConnected()
     {
         try {
-            var con = new MySqlConnection(_connectionStr);
+            using var con = new MySqlConnection(_connectionStr);
             con.Open();
-            var cmd = con.CreateCommand();
+            using var cmd = con.CreateCommand();
             cmd.CommandText = "SELECT 1+1";
             cmd.ExecuteNonQuery();
-            cmd.Dispose();
-            con.Close();
         }
         catch (MySqlException) {
             return false;
