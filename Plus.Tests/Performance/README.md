@@ -183,3 +183,19 @@ identical records; all room callbacks execute outside the item navigation lock.
 Search and furniture reports include process CPU mean as well as wall-time
 percentiles so scheduling delays on a busy shared host remain visible. CPU mean
 includes runtime/GC work and is not a replacement for the wall-time targets.
+
+## Hot paths
+
+```bash
+DOTNET_TieredCompilation=0 PLUSEMU_HOTPATH_BENCHMARK=/tmp/hot-paths.txt \
+  dotnet test Plus.Tests/Plus.Tests.csproj -c Release -p:Platform=AnyCPU --no-build \
+  --filter FullyQualifiedName~HotPathBenchmarks
+cat /tmp/hot-paths.txt
+```
+
+HotPathBenchmarks times the work done for every packet and chat line: packet
+encoding, single and room-wide sends to TCP and WebSocket clients, framed
+receive, word filtering, room user lookups, status updates and height text.
+Each row gives nanoseconds and allocated bytes per operation, measured after a
+warm-up and a full garbage collection. Like the other benchmarks, it runs only
+when its variable names an output file.
