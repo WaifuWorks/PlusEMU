@@ -94,7 +94,7 @@ public partial class WiredComponent
                 context => WiredSelectorVariableBridge.Create(context, Variables.Module));
         }
         else if (descriptor.Category == WiredBoxCategory.Addon && (WiredOctoberAddonBox.Names.Contains(descriptor.CanonicalName)
-                     || descriptor.CanonicalName == UnreleasedHabboFeatures.ContextMenuItemAddon)) {
+                     || descriptor.CanonicalName == Plus.HabboHotel.Items.Wired.Modern.Addons.WiredContextMenuRule.Addon)) {
             box = new WiredOctoberAddonBox(_room, item, descriptor);
         }
         else if (descriptor.Category == WiredBoxCategory.Addon && WiredAddonModule.Names.Contains(descriptor.CanonicalName)) {
@@ -151,6 +151,7 @@ public partial class WiredComponent
         WiredBotTargets.For(_room).Forget(actor);
         WiredGameState.For(_room).Forget(actor);
         ForgetUserVisualization(actor.VirtualId);
+        _ui.Leave(actor.HabboId);
 
         return true;
     });
@@ -309,6 +310,8 @@ public partial class WiredComponent
             LabelAttached(item);
         }
 
+        UiFurniAttached(item);
+
         if (WiredCounterController.Recognizes(item) && ReferenceEquals(_room.GetRoomItemHandler().GetItem(item.Id), item)
             && (!_counterItems.TryGetValue(item.Id, out var previous) || !ReferenceEquals(previous, item))) {
             _counterItems[item.Id] = item;
@@ -343,6 +346,7 @@ public partial class WiredComponent
 
         _counters.Forget(item);
         WiredProjectileFlights.For(_room).Forget(item);
+        UiFurniDetached(item);
 
         if (_counterItems.TryGetValue(item.Id, out var attached) && ReferenceEquals(attached, item)) {
             _counterItems.Remove(item.Id);
@@ -429,7 +433,9 @@ public partial class WiredComponent
         FlushExternalChanges();
     }
 
-    public void StartVending(Item machine) => VendingDispenses.For(_room).Start(machine, _engine.NowMilliseconds);
+    public void StartVending(Item machine, int habboId) => VendingDispenses.For(_room).Start(machine, habboId, _engine.NowMilliseconds);
+
+    public void AddVendingHandOver(Item machine, int habboId) => VendingDispenses.For(_room).AddHandOver(machine, habboId, _engine.NowMilliseconds);
 
     private void PollVending(long now)
     {
@@ -439,10 +445,10 @@ public partial class WiredComponent
             return;
         }
 
-        var (handOver, reset) = dispenses.TakeDue(now);
+        var (handOvers, reset) = dispenses.TakeDue(now);
 
-        foreach (var machine in handOver.Where(IsPlaced)) {
-            InteractorVendor.HandOver(_room, machine);
+        foreach (var handOver in handOvers.Where(handOver => IsPlaced(handOver.Machine))) {
+            InteractorVendor.HandOver(_room, handOver.Machine, handOver.HabboId);
         }
 
         foreach (var machine in reset.Where(IsPlaced)) {

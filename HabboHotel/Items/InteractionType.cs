@@ -137,10 +137,13 @@ public enum InteractionType
     WiredRoomLinker,
     WiredLabel,
     WiredLink,
+    WiredUi,
     Recolorable,
     EffectBox,
     SnowboardSlope,
     SnowboardJump,
     CraftingTable,
-    MysteryBox
+    MysteryBox,
+    StandingEffect,
+    PetMovementDisabler
 }

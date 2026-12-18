@@ -629,6 +629,7 @@ public partial class RoomUserManager
             }
 
             _room.GetGameMap().RemoveUserFromMap(user, new(user.X, user.Y));
+            EffectFurni.Leave(_room, user);
 
             try {
                 GameClient.SendBroadcast(new UserRemoveComposer(user.VirtualId), recipients);
@@ -852,6 +853,8 @@ public partial class RoomUserManager
                 }
             }
 
+            EffectFurni.FaceConsole(user);
+
             if (!user.UpdateNeeded) {
                 continue;
             }
@@ -861,8 +864,16 @@ public partial class RoomUserManager
             (users ??= []).Add(user);
         }
 
-        if (users != null && hasViewer) {
+        if (users == null) {
+            return;
+        }
+
+        if (hasViewer) {
             _room.SendPacket(new UserUpdateComposer(RoomUserStatusSnapshot.Capture(users)));
+        }
+
+        foreach (var user in users) {
+            EffectFurni.AfterStatus(_room, user);
         }
     }
 

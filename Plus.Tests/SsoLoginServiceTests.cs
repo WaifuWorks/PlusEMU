@@ -7,6 +7,7 @@ using Plus.Communication.Packets;
 using Plus.Communication.Packets.Incoming;
 using Plus.Communication.Packets.Incoming.Handshake;
 using Plus.Communication.Packets.Outgoing;
+using Plus.Communication.Packets.Outgoing.Groups;
 using Plus.Core;
 using Plus.Core.FigureData;
 using Plus.Core.Language;
@@ -17,6 +18,7 @@ using Plus.HabboHotel.Achievements;
 using Plus.HabboHotel.Badges;
 using Plus.HabboHotel.Cache;
 using Plus.HabboHotel.GameClients;
+using Plus.HabboHotel.Groups;
 using Plus.HabboHotel.Moderation;
 using Plus.HabboHotel.Permissions;
 using Plus.HabboHotel.Quests;
@@ -221,8 +223,10 @@ public class SsoLoginServiceTests
         const string bubbleWidth = "00000001";
         const string scrollSpeed = "00000001";
         const string onlineIndicator = "00000000";
-        Assert.EndsWith(emptyStyle + chatSize + chatMode + bubbleWidth + scrollSpeed + onlineIndicator, Convert.ToHexString(settings.Payload));
-        Assert.Equal(3 * 4 + 3 + 4 + 4 + 3 + 4 + 2 + 2 + 5 * 4, settings.Payload.Length);
+        const string keyboardLayout = "00000000";
+        const string wiredVolume = "FFFFFFFF";
+        Assert.EndsWith(emptyStyle + chatSize + chatMode + bubbleWidth + scrollSpeed + onlineIndicator + keyboardLayout + wiredVolume, Convert.ToHexString(settings.Payload));
+        Assert.Equal(3 * 4 + 3 + 4 + 4 + 3 + 4 + 2 + 2 + 7 * 4, settings.Payload.Length);
     }
 
     [Fact]
@@ -241,6 +245,29 @@ public class SsoLoginServiceTests
 
         var keys = Assert.Single(world.Sent, packet => packet.Header == ServerPacketHeader.MysteryBoxKeysComposer);
         Assert.Equal("0004" + Convert.ToHexString("blue"u8) + "0003" + Convert.ToHexString("red"u8), Convert.ToHexString(keys.Payload));
+    }
+
+    [Fact]
+    public async Task LoginSendsThePendingGroupInvitationCountBeforeTheUserRightsEvenWhenItIsZero()
+    {
+        var invitations = Proxy<IGroupInvitationService>((method, args) =>
+        {
+            Assert.Equal(nameof(IGroupInvitationService.SendCount), method);
+            ((GameClient)args[0]!).Send(new GroupInvitationCountComposer(0));
+
+            return null;
+        });
+        using var world = new LoginWorld(Task.CompletedTask, groupInvitations: invitations);
+
+        try {
+            await world.Service.Login(world.Client, "valid");
+        }
+        finally {
+            ProcessOf(world.Habbo)?.Dispose();
+        }
+
+        var headers = world.Sent.Select(packet => packet.Header).ToList();
+        Assert.Equal(headers.IndexOf(ServerPacketHeader.UserRightsComposer) - 1, headers.IndexOf(ServerPacketHeader.GroupInvitationCountComposer));
     }
 
     [Fact]
@@ -300,7 +327,8 @@ public class SsoLoginServiceTests
         public SsoLoginService Service { get; }
 
         public LoginWorld(Task rewards, IPlannedShutdown? plannedShutdown = null, IHabbiconService? habbicons = null,
-            IHabbiconAchievementService? habbiconAchievements = null, IMysteryBoxService? mysteryBoxes = null, IGamePlugins? plugins = null)
+            IHabbiconAchievementService? habbiconAchievements = null, IMysteryBoxService? mysteryBoxes = null, IGamePlugins? plugins = null,
+            IGroupInvitationService? groupInvitations = null)
         {
             var calls = Calls;
             var habbo = Habbo = new Habbo
@@ -334,7 +362,8 @@ public class SsoLoginServiceTests
                 Proxy<IAvatarEffectService>((_, _) => ImmutableArray<AvatarEffectEntry>.Empty),
                 Proxy<IRewardTrackManager>((_, _) => { calls.Add("tracks"); return null; }),
                 Proxy<ICampaignCalendarService>((_, _) => { calls.Add("calendar"); return null; }),
-                plannedShutdown: plannedShutdown, habbicons: habbicons, habbiconAchievements: habbiconAchievements, mysteryBoxes: mysteryBoxes, plugins: plugins);
+                plannedShutdown: plannedShutdown, habbicons: habbicons, habbiconAchievements: habbiconAchievements, mysteryBoxes: mysteryBoxes, plugins: plugins,
+                groupInvitations: groupInvitations);
         }
 
         public void Dispose() => _lifecycle.Dispose();

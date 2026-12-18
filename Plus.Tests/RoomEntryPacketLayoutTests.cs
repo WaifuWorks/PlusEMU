@@ -32,14 +32,16 @@ public class RoomEntryPacketLayoutTests
     }
 
     [Fact]
-    public void WiredEnvironmentEndsAtTheEnabledAchievements()
+    public void WiredEnvironmentEndsWithTheCustomInputFlag()
     {
-        // Click user wired, n, achievement x n.
+        // Click user wired, n, achievement x n, n, listened input x n, custom input window.
         var packet = Read(new WiredEnvironmentComposer(true, ["ACH_RoomEntry"]));
 
         Assert.True(packet.ReadBool());
         Assert.Equal(1, packet.ReadInt());
         Assert.Equal("ACH_RoomEntry", packet.ReadString());
+        Assert.Equal(0, packet.ReadInt());
+        Assert.False(packet.ReadBool());
         Assert.False(packet.HasDataRemaining());
     }
 
@@ -76,7 +78,7 @@ public class RoomEntryPacketLayoutTests
     {
         // Common fields, then the branch for the user type, and nothing after it.
         var habbo = new RoomUserSnapshot(7, "Dennis", "hi", "hd-180-1", 1, 2, 3, "1.5", 2, 1, "m", 9, "Club", 12,
-            false, 0, 0, "", false, false);
+            false, 0, 0, "", false, false, GroupStatus: 1, RoomGroupRole: 3);
         var pet = new RoomUserSnapshot(10, "Rex", "", "0 0 ffffff", 2, 4, 5, "0", 0, 2, "", 0, "", 0,
             true, 13, 7, "Dennis", true, false, 6);
         // A generic bot lists skills 1-5 and 19-23.
@@ -89,12 +91,13 @@ public class RoomEntryPacketLayoutTests
         ReadCommon(packet, 7, "Dennis", 1);
         Assert.Equal("m", packet.ReadString());
         Assert.Equal(9, packet.ReadInt());
-        Assert.Equal(0, packet.ReadInt());
+        Assert.Equal(1, packet.ReadInt());
         Assert.Equal("Club", packet.ReadString());
         Assert.Equal("", packet.ReadString());
         Assert.Equal(12, packet.ReadInt());
         Assert.False(packet.ReadBool());
         Assert.Equal(-1, packet.ReadInt());
+        Assert.Equal(3, packet.ReadInt());
 
         ReadCommon(packet, 10, "Rex", 2);
         Assert.Equal(13, packet.ReadInt());

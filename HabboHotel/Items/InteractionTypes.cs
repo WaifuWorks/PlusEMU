@@ -32,6 +32,8 @@ public static class InteractionTypes
                 return InteractionType.HandItemBlocker;
             case "wired_disable":
                 return InteractionType.WiredDisabler;
+            case "pet_movement_disable":
+                return InteractionType.PetMovementDisabler;
             case "queue_speed":
                 return InteractionType.RollerSpeedController;
             case "recolorable":
@@ -54,6 +56,8 @@ public static class InteractionTypes
                 return InteractionType.WiredLabel;
             case "wired_link":
                 return InteractionType.WiredLink;
+            case "wired_ui":
+                return InteractionType.WiredUi;
             case "":
             case "default":
                 return InteractionType.None;
@@ -244,6 +248,8 @@ public static class InteractionTypes
                 return InteractionType.CrackableEgg;
             case "effect":
                 return InteractionType.Effect;
+            case "standing_effect":
+                return InteractionType.StandingEffect;
             case "deal":
                 return InteractionType.Deal;
             case "roomdeal":

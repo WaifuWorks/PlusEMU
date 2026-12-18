@@ -55,9 +55,9 @@ public sealed class PacketCollectionSnapshotTests
     public void SoundSettingsFreezeVolumesAndPreserveThreeChannelPadding(int count)
     {
         var volumes = Enumerable.Range(1, count).ToList();
-        var composer = new SoundSettingsComposer(volumes, true, false, true, 2, WiredAccountPreferences.Default, ChatDisplayPreferences.Default);
+        var composer = new SoundSettingsComposer(volumes, true, false, true, 2, WiredAccountPreferences.Default, ChatDisplayPreferences.Default, 0);
         object[] expected = [count > 0 ? 1 : 0, count > 1 ? 2 : 0, count > 2 ? 3 : 0,
-            true, false, true, 2, 0, false, false, false, 0, false, false, "", 0, 0, 1, 1, 0];
+            true, false, true, 2, 0, false, false, false, 0, false, false, "", 0, 0, 1, 1, 0, 0, count > 3 ? 4 : -1];
 
         Assert.Equal(expected, Writes(composer));
         volumes.Clear();
@@ -118,12 +118,12 @@ public sealed class PacketCollectionSnapshotTests
         var group = new Group(7, "Crew", "description", "badge", 42, 1, DateTimeOffset.UnixEpoch,
             0, 3, 4, 0, true, new([1], [], []));
         var user = new Habbo { Id = 1, Username = "Alice", Look = "look" };
-        var favourite = new UpdateFavouriteGroupComposer(FavouriteGroupSnapshot.Capture(group, 8));
-        var removed = new UpdateFavouriteGroupComposer(FavouriteGroupSnapshot.Capture(null, 8));
+        var favourite = new UpdateFavouriteGroupComposer(FavouriteGroupSnapshot.Capture(group, 8, 1));
+        var removed = new UpdateFavouriteGroupComposer(FavouriteGroupSnapshot.Cleared(8));
         var settings = new GroupFurniSettingsComposer(GroupFurniSettingsSnapshot.Capture(group, 9, user.Id));
         var request = new GroupMembershipRequestedComposer(new(group.Id, 3, user.Id, user.Username, user.Look));
-        object[] expectedFavourite = [8, 7, 3, "Crew"];
-        object[] expectedRemoved = [8, 0, 3, ""];
+        object[] expectedFavourite = [8, 7, 1, "Crew"];
+        object[] expectedRemoved = [8, -1, -1, ""];
         object[] expectedSettings = [9u, 7, "Crew", 42u, true, true];
         object[] expectedRequest = [7, 3, 1, "Alice", "look", ""];
         Assert.Equal(expectedFavourite, Writes(favourite));

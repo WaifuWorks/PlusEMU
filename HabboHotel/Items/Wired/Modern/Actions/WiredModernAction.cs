@@ -41,7 +41,7 @@ public sealed class WiredModernAction : WiredModernBox, IWiredContextualAction
         "wf_act_join_team", "wf_act_leave_team", "wf_act_give_score", "wf_act_give_score_tm", "wf_act_kick_user", "wf_act_mute_triggerer", "wf_act_teleport_to_room", "wf_act_give_reward"
     };
     public static bool Supports(string name) => WiredTemporaryFurnitureActions.Supports(name) || WiredMovementActions.Names.Contains(name) || OtherNames.Contains(name) || WiredBotActions.Names.Contains(name)
-        || WiredOctoberActions.Names.Contains(name) || WiredGroupActions.Names.Contains(name);
+        || WiredOctoberActions.Names.Contains(name) || WiredGroupActions.Names.Contains(name) || name is Ui.WiredUiRules.OpenAction or Ui.WiredUiRules.CloseAction;
     public bool IsNegative => Descriptor.CanonicalName is "wf_act_neg_call_stacks" or "wf_act_neg_send_signal" or "wf_act_neg_log";
 
     public WiredModernAction(Room room, Item item, WiredBoxDescriptor descriptor, WiredCounterController clocks,
@@ -404,6 +404,12 @@ public sealed class WiredModernAction : WiredModernBox, IWiredContextualAction
             return WiredGroupActions.Execute(name, context, config, Users(context, native, "users"));
         }
 
+        if (name is Ui.WiredUiRules.OpenAction or Ui.WiredUiRules.CloseAction) {
+            var native = config;
+
+            return WiredUiBoxes.Execute(name, context, config, WiredUiBoxes.Picks(config, () => Furni(context, native, "items")), Users(context, native, "users"));
+        }
+
         if (WiredTemporaryFurnitureActions.Supports(name)) {
             return WiredTemporaryFurnitureActions.Execute(name, Item, context, config, _definitions);
         }
@@ -651,8 +657,13 @@ public sealed class WiredModernAction : WiredModernBox, IWiredContextualAction
                     var flee = name == "wf_act_flee";
                     // Flee moves with any user in the room. Chase only follows a user in its own row or column; at other offsets it takes a
                     // random step. Flee steps straight away only from such a user, too.
+                    // Chase also needs a clear line to the user. The line is clear when the mover could move onto every tile in between.
+                    // Chase ignores a user who stands on the mover.
                     var random = _random ?? Random.Shared;
-                    var inLine = WiredDirectionalActions.Nearest(item, context.Targets.AllUsers().Where(user => user.X == item.GetX || user.Y == item.GetY), 3, random);
+                    var lined = context.Targets.AllUsers().Where(user => (user.X == item.GetX || user.Y == item.GetY)
+                        && (flee || !WiredRoomOperations.IsOnItem(user, item)));
+                    var oneTile = item.Definition.Width == 1 && item.Definition.Length == 1;
+                    var inLine = WiredDirectionalActions.Nearest(item, flee || !oneTile ? lined : lined.Where(ClearLine), 3, random);
                     var nearest = flee ? WiredDirectionalActions.Nearest(item, context.Targets.AllUsers(), null, random) : inLine;
 
                     if (nearest == null) {
@@ -700,6 +711,20 @@ public sealed class WiredModernAction : WiredModernBox, IWiredContextualAction
                     }
 
                     return false;
+
+                    bool ClearLine(RoomUser user)
+                    {
+                        var (dx, dy) = (Math.Sign(user.X - item.GetX), Math.Sign(user.Y - item.GetY));
+                        var collision = WiredRoomMovement.Collision(context.Policy.Addons.Physics, step: false);
+
+                        for (var (x, y) = (item.GetX + dx, item.GetY + dy); (x, y) != (user.X, user.Y); (x, y) = (x + dx, y + dy)) {
+                            if (!WiredRoomOperations.CanMoveItem(context.Room, item, x, y, item.Rotation, throughUsers: true, collision: collision)) {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    }
                 }
             case "wf_act_move_to_dir":
                 _directions.Retain(context.Targets.AllFurni());

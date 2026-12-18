@@ -139,6 +139,7 @@ public class Habbo
     public WiredAccountPreferences WiredPreferences { get; set; } = WiredAccountPreferences.Default;
 
     public ChatDisplayPreferences ChatDisplay { get; set; } = ChatDisplayPreferences.Default;
+    public KeyboardLayout KeyboardLayout { get; set; }
 
     public bool AllowTradingRequests { get; set; } = true;
 
@@ -172,7 +173,11 @@ public class Habbo
 
     public int BannedPhraseCount { get; set; }
 
-    public bool RoomAuthOk { get; set; }
+    /// <summary>The room whose doorbell the user rang and still waits at.</summary>
+    public uint DoorbellRoomId { get; set; }
+
+    /// <summary>The room a user with rights let the user into at the doorbell, for the next entry only.</summary>
+    public uint AdmittedRoomId { get; set; }
 
     public int QuestLastCompleted { get; set; }
 
@@ -458,6 +463,9 @@ public class Habbo
         WiredRoomNetworkDestination = 0;
         WiredRoomEntrySourceRoomId = 0;
         WiredRoomEntryDestinationRoomId = 0;
+        var admitted = AdmittedRoomId == id;
+        AdmittedRoomId = 0;
+        DoorbellRoomId = 0;
 
         if (Client == null || Client.GetHabbo() == null) {
             return false;
@@ -503,8 +511,6 @@ public class Habbo
         }
 
         if (!Access.Can(PermissionKeys.RoomBanOverride) && room.GetBans().IsBanned(Id)) {
-            RoomAuthOk = false;
-            Client.GetHabbo().RoomAuthOk = false;
             Client.Send(new CantConnectComposer(RoomConnectionError.Banned));
             Client.Send(new CloseConnectionComposer());
 
@@ -516,7 +522,7 @@ public class Habbo
             Client.Send(new OpenConnectionComposer(room.Id));
         }
 
-        if (!room.CheckRights(Client, true) && arrival != id) {
+        if (!room.CheckRights(Client, true) && arrival != id && !admitted) {
             // A room hidden by Builders Club furni overrides its door mode (notification.builders_club.room_locked); staff still enter.
             if (!Access.Can(PermissionKeys.RoomEnterLocked) && _buildersClub?.HidesRoom(room) == true) {
                 Client.Send(new FlatAccessDeniedComposer(room.Id, ""));
@@ -527,6 +533,7 @@ public class Habbo
 
             if (room.Access == RoomAccess.Doorbell && !Access.Can(PermissionKeys.RoomEnterLocked)) {
                 if (room.UserCount > 0) {
+                    DoorbellRoomId = room.Id;
                     Client.Send(new DoorbellComposer(""));
                     room.SendPacket(new DoorbellComposer(Client.GetHabbo().Username), true);
 

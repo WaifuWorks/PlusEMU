@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Text;
+using Plus.HabboHotel.Groups;
 using Plus.HabboHotel.Rooms;
 using Plus.Utilities;
 using Xunit;
@@ -42,6 +44,24 @@ public class RoomUserStatusSnapshotParityTests
         Assert.Equal("/gst sml//", RoomUserStatusSnapshot.Capture(user, "sml").Status);
     }
 
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    [InlineData(4, 0)]
+    public void AUserCarriesItsRoomGroupRoleWithAndWithoutStatuses(int habboId, int role)
+    {
+        var room = (Room)RuntimeHelpers.GetUninitializedObject(typeof(Room));
+        room.Group = new Group(9, "Crew", "", "b01014s02024", 42, 1, null, 0, 1, 1, 0, false, new([3], [1, 2], [4]));
+        var user = new RoomUser(habboId, 42, 9, room, null, TestChatEmotions.Unused, TestRewardProgress.Unused);
+
+        Assert.Equal(role, RoomUserStatusSnapshot.Capture(user).RoomGroupRole);
+
+        user.Statusses.Add("sit", "0.5");
+
+        Assert.Equal(role, RoomUserStatusSnapshot.Capture(user).RoomGroupRole);
+    }
+
     // Builds the full status text for every user; Capture must give the same result.
     private static RoomUserStatusSnapshot Legacy(RoomUser user, string? gesture)
     {
@@ -63,6 +83,7 @@ public class RoomUserStatusSnapshotParityTests
 
         statusText.Append('/');
 
-        return new(user.VirtualId, user.X, user.Y, TextHandling.GetString(user.Z), user.RotHead, user.RotBody, statusText.ToString());
+        return new(user.VirtualId, user.X, user.Y, TextHandling.GetString(user.Z), user.RotHead, user.RotBody, statusText.ToString(),
+            user.IsBot ? 0 : user.AttachedRoom?.Group?.RoomRole(user.HabboId) ?? 0);
     }
 }
